@@ -1,0 +1,204 @@
+name: DevSecOps Pipeline
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # ------------------------------------------------------------------
+  tests:
+    name: 1. Tests unitaires
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Installer les dépendances
+        run: pip install -r app/requirements.txt
+      - name: Pytest
+        working-directory: app
+        run: python -m pytest -v tests
+
+  # ------------------------------------------------------------------
+  sast:
+    name: 2. SAST (Semgrep)
+    runs-on: ubuntu-latest
+    container: semgrep/semgrep
+    steps:
+      - uses: actions/checkout@v4
+      - name: Analyse statique du code
+        run: |
+          mkdir -p reports
+          semgrep scan \
+            --config p/python --config p/flask \
+            --config security/semgrep-rules.yml \
+            --metrics=off --json-output=reports/semgrep.json app/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report-sast
+          path: reports/semgrep.json
+
+  # ------------------------------------------------------------------
+  secrets:
+    name: 3. Secret Scanning (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # tout l'historique Git est analysé
+      - name: Recherche de secrets
+        run: |
+          mkdir -p reports
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks git . --redact --verbose --exit-code 0 \
+            --report-format json --report-path reports/gitleaks.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report-secrets
+          path: reports/gitleaks.json
+
+  # ------------------------------------------------------------------
+  sca:
+    name: 4. SCA dépendances (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Analyse des dépendances Python
+        run: |
+          mkdir -p reports
+          docker run --rm -v "$PWD:/work" aquasec/trivy:0.58.1 fs \
+            --scanners vuln --format json --output /work/reports/trivy-fs.json /work/app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report-sca
+          path: reports/trivy-fs.json
+
+  # ------------------------------------------------------------------
+  build:
+    name: 5. Build Docker + scan image (Trivy)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire l'image
+        run: docker build -t webmail:ci app/
+      - name: Scanner l'image
+        run: |
+          mkdir -p reports
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/work" \
+            aquasec/trivy:0.58.1 image --ignore-unfixed --scanners vuln \
+            --format json --output /work/reports/trivy-image.json webmail:ci
+      - uses: actions/upload-artifact@v4
+        with:
+          name: report-image
+          path: reports/trivy-image.json
+
+  # ------------------------------------------------------------------
+  security-gate:
+    name: 6. Security Gate (politique de blocage)
+    needs: [tests, sast, secrets, sca, build]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: report-*
+          path: reports
+          merge-multiple: true
+      - name: Appliquer la politique de sécurité
+        run: python3 security/security_gate.py --reports reports --require sast,secrets,sca,image
+      - name: Bloquer si les tests ont échoué
+        if: needs.tests.result != 'success'
+        run: |
+          echo "❌ Les tests unitaires ont échoué : pipeline bloquée"
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-report
+          path: reports/
+
+  # ------------------------------------------------------------------
+  dast:
+    name: 7. Déploiement test + DAST (OWASP ZAP)
+    needs: security-gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Déployer le Webmail (environnement de test)
+        env:
+          OTEL_ENABLED: "false"
+        run: |
+          docker compose up -d --build webmail
+          for i in $(seq 1 30); do curl -fs http://localhost:8080/health && break; sleep 2; done
+      - name: Scan DAST OWASP ZAP (baseline)
+        run: |
+          mkdir -p zap reports && chmod 777 zap
+          docker run --rm --network devsecops-webmail_default -v "$PWD/zap:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable zap-baseline.py \
+            -t http://webmail:5000 -J zap.json -r zap-report.html -I || true
+          cp zap/zap.json reports/zap.json
+      - name: Security Gate DAST
+        run: python3 security/security_gate.py --reports reports --require dast
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dast-report
+          path: zap/
+      - name: Logs de l'application
+        if: always()
+        run: docker compose logs webmail | tail -50
+
+  # ------------------------------------------------------------------
+  deploy:
+    name: 8. Publication de l'image (GHCR)
+    needs: dast
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Connexion au registre GitHub
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - name: Build et push de l'image validée
+        run: |
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker build -t "$IMAGE:latest" -t "$IMAGE:${GITHUB_SHA::7}" app/
+          docker push --all-tags "$IMAGE"
+
+  # ------------------------------------------------------------------
+  notify:
+    name: 9. Notification
+    needs: [security-gate, dast, deploy]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Envoyer le résultat
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          GATE: ${{ needs.security-gate.result }}
+          DAST: ${{ needs.dast.result }}
+          DEPLOY: ${{ needs.deploy.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ "$GATE" = "success" ] && [ "$DAST" = "success" ]; then
+            STATUS="✅ Pipeline réussie"
+          else
+            STATUS="❌ Pipeline BLOQUÉE"
+          fi
+          MSG="$STATUS | ${GITHUB_REPOSITORY} @ ${GITHUB_SHA::7} par ${GITHUB_ACTOR} | gate=$GATE dast=$DAST deploy=$DEPLOY | $RUN_URL"
+          echo "$MSG"
+          if [ -n "$WEBHOOK" ]; then
+            curl -s -H "Content-Type: application/json" -d "{\"content\": \"$MSG\"}" "$WEBHOOK"
+          else
+            echo "DISCORD_WEBHOOK_URL non configuré : notification par email GitHub uniquement"
+          fi

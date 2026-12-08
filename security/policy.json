@@ -1,0 +1,7 @@
+{
+  "sast":    {"block": ["critical", "high"], "warn": ["medium"]},
+  "secrets": {"block": ["critical", "high", "medium", "low"], "warn": []},
+  "sca":     {"block": ["critical", "high"], "warn": ["medium"]},
+  "image":   {"block": ["critical"], "warn": ["high"]},
+  "dast":    {"block": ["critical", "high"], "warn": ["medium"]}
+}

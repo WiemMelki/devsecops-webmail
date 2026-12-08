@@ -1,0 +1,35 @@
+rules:
+  - id: webmail-sql-injection
+    languages: [python]
+    severity: ERROR
+    message: >-
+      Requête SQL construite dynamiquement (f-string, concaténation ou format).
+      Risque d'injection SQL : utiliser une requête paramétrée (?).
+    metadata:
+      cwe: "CWE-89: SQL Injection"
+      owasp: "A03:2021 - Injection"
+      category: security
+    pattern-either:
+      - pattern: $DB.execute(f"...", ...)
+      - pattern: $DB.execute("..." + $X, ...)
+      - pattern: $DB.execute("..." % $X, ...)
+      - pattern: $DB.execute("...".format(...), ...)
+  - id: webmail-command-injection
+    languages: [python]
+    severity: ERROR
+    message: Exécution d'une commande système avec shell=True ou os.system (injection de commande).
+    metadata:
+      cwe: "CWE-78: OS Command Injection"
+      owasp: "A03:2021 - Injection"
+      category: security
+    pattern-either:
+      - pattern: os.system(...)
+      - pattern: subprocess.$F(..., shell=True, ...)
+  - id: webmail-flask-debug
+    languages: [python]
+    severity: ERROR
+    message: Mode debug Flask activé (exécution de code à distance via la console Werkzeug).
+    metadata:
+      cwe: "CWE-489: Active Debug Code"
+      category: security
+    pattern: $APP.run(..., debug=True, ...)
