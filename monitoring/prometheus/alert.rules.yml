@@ -1,0 +1,75 @@
+groups:
+  - name: disponibilite
+    rules:
+      - alert: WebmailDown
+        expr: up{job="webmail"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Webmail indisponible"
+          description: "Le service webmail ne répond plus depuis plus de 30 secondes."
+
+  - name: performance
+    rules:
+      - alert: LatenceElevee
+        expr: histogram_quantile(0.95, sum(rate(webmail_http_request_duration_seconds_bucket[1m])) by (le)) > 0.5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Temps de réponse p95 supérieur à 500 ms"
+          description: "p95 actuel : {{ $value }} s - l'expérience utilisateur se dégrade."
+
+      - alert: TauxErreurs5xx
+        expr: sum(rate(webmail_http_requests_total{status=~"5.."}[1m])) / sum(rate(webmail_http_requests_total[1m])) > 0.05
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Plus de 5 % d'erreurs serveur"
+          description: "Taux d'erreurs 5xx : {{ $value }}"
+
+      - alert: CPUElevee
+        expr: rate(process_cpu_seconds_total{job="webmail"}[1m]) * 100 > 80
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU du Webmail supérieure à 80 %"
+          description: "CPU actuelle : {{ $value }} %"
+
+      - alert: MemoireElevee
+        expr: process_resident_memory_bytes{job="webmail"} > 314572800
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Mémoire du Webmail supérieure à 300 Mo"
+          description: "RAM utilisée : {{ $value }} octets"
+
+  - name: securite
+    rules:
+      - alert: BruteForceSuspecte
+        expr: sum(increase(webmail_login_attempts_total{result="failure"}[1m])) > 5
+        labels:
+          severity: critical
+        annotations:
+          summary: "Attaque par force brute suspectée"
+          description: "{{ $value }} échecs de connexion en 1 minute."
+
+      - alert: SecurityGateBloquee
+        expr: security_gate_status == 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "La Security Gate a bloqué le dernier scan"
+          description: "Des vulnérabilités dépassent le seuil de la politique de sécurité."
+
+      - alert: VulnerabilitesCritiques
+        expr: sum(security_findings{severity="critical"}) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Vulnérabilités critiques détectées"
+          description: "{{ $value }} vulnérabilité(s) critique(s) dans le dernier scan."

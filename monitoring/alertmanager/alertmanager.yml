@@ -1,0 +1,17 @@
+global:
+  smtp_smarthost: "mailpit:1025"
+  smtp_from: "alertmanager@securemail.local"
+  smtp_require_tls: false
+
+route:
+  receiver: equipe-devsecops
+  group_by: [alertname]
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 1h
+
+receivers:
+  - name: equipe-devsecops
+    email_configs:
+      - to: "equipe-devsecops@securemail.local"
+        send_resolved: true
