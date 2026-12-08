@@ -252,9 +252,9 @@ def create_app(config=None):
         user = session["user"]
         db = get_db()
         # --- SEARCH-QUERY-START ---
+        # VULNERABILITE VOLONTAIRE (demo) : requete SQL construite avec une f-string
         rows = db.execute(
-            "SELECT * FROM messages WHERE recipient = ? AND (subject LIKE ? OR body LIKE ?) ORDER BY id DESC",
-            (user, f"%{q}%", f"%{q}%"),
+            f"SELECT * FROM messages WHERE recipient = '{user}' AND (subject LIKE '%{q}%' OR body LIKE '%{q}%') ORDER BY id DESC"
         ).fetchall()
         # --- SEARCH-QUERY-END ---
         return render_template("inbox.html", messages=rows, title=f"Recherche : {q}", q=q)
