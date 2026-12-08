@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{{ title }}</h1>
+  {% if messages %}
+  <table>
+    <thead><tr><th>De</th><th>À</th><th>Sujet</th><th>Date</th></tr></thead>
+    <tbody>
+    {% for m in messages %}
+      <tr>
+        <td>{{ m.sender }}</td><td>{{ m.recipient }}</td>
+        <td><a href="{{ url_for('message', msg_id=m.id) }}">{{ m.subject }}</a></td>
+        <td>{{ m.created_at }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>Aucun message.</p>
+  {% endif %}
+</div>
+{% endblock %}

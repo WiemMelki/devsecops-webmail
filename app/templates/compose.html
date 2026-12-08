@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Nouveau message{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Nouveau message</h1>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('compose') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Destinataire <input name="recipient" required></label>
+    <label>Sujet <input name="subject" required maxlength="200"></label>
+    <label>Message <textarea name="body" rows="8" maxlength="5000"></textarea></label>
+    <button type="submit">Envoyer</button>
+  </form>
+</div>
+{% endblock %}

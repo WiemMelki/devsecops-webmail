@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Connexion{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <h1>Connexion</h1>
+  {% if error %}<p class="error">{{ error }}</p>{% endif %}
+  <form method="post" action="{{ url_for('login') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label>Utilisateur <input name="username" required autocomplete="username"></label>
+    <label>Mot de passe <input name="password" type="password" required autocomplete="current-password"></label>
+    <button type="submit">Se connecter</button>
+  </form>
+  <p class="hint">Comptes de démo : alice, bob, charlie</p>
+</div>
+{% endblock %}

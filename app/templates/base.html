@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SecureMail — {% block title %}Webmail{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header>
+    <span class="logo">SecureMail</span>
+    {% if session.user %}
+    <nav>
+      <a href="{{ url_for('inbox') }}">Réception</a>
+      <a href="{{ url_for('sent') }}">Envoyés</a>
+      <a href="{{ url_for('compose') }}">Nouveau message</a>
+      <form method="get" action="{{ url_for('search') }}" class="search">
+        <input type="search" name="q" placeholder="Rechercher..." value="{{ q or '' }}">
+      </form>
+      <form method="post" action="{{ url_for('logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="link">Déconnexion ({{ session.user }})</button>
+      </form>
+    </nav>
+    {% endif %}
+  </header>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

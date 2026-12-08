@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ msg.subject }}{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{{ msg.subject }}</h1>
+  <p class="meta">De <b>{{ msg.sender }}</b> à <b>{{ msg.recipient }}</b> — {{ msg.created_at }}</p>
+  <pre class="body">{{ msg.body }}</pre>
+  <a href="{{ url_for('inbox') }}">&larr; Retour</a>
+</div>
+{% endblock %}
