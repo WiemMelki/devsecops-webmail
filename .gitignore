@@ -1,0 +1,8 @@
+﻿__pycache__/
+*.pyc
+.venv/
+app/data/
+app/logs/
+reports/
+*.db
+.env
